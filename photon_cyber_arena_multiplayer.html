@@ -1,0 +1,1757 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Photon Cyber Arena — Multiplayer Hangout & Movement</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome for clean icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Official Photon Engine JavaScript SDK (Realtime + Chat via jsDelivr / Photon CDN) -->
+    <script src="https://cdn.jsdelivr.net/npm/photon-realtime@4.1.0/Photon-Javascript_SDK.min.js" onerror="window.photonLoadFailed = true;"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        cyber: {
+                            950: '#07090e',
+                            900: '#0d111a',
+                            800: '#151c2c',
+                            700: '#1f2940',
+                            accent: '#00f0ff',
+                            purple: '#9d4edd',
+                            emerald: '#10b981'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Arcade Scrollbars & Animations */
+        body {
+            background-color: #07090e;
+            color: #f1f5f9;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.35);
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.6);
+        }
+
+        .glass-panel {
+            background: rgba(13, 17, 26, 0.85);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+        }
+
+        .cyber-glow {
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.25);
+        }
+
+        .cyber-btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .cyber-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 20px rgba(0, 240, 255, 0.3);
+        }
+        .cyber-btn:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.45; }
+        }
+        .status-dot-pulse {
+            animation: pulseGlow 1.5s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col relative">
+
+    <!-- ===================================================================== -->
+    <!-- TOAST NOTIFICATION CONTAINER (Replaces alert() cleanly)               -->
+    <!-- ===================================================================== -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none w-full max-w-md px-4"></div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: PHOTON LOBBY & CUSTOM APP ID CONFIGURATION MODAL              -->
+    <!-- ===================================================================== -->
+    <div id="lobby-screen" class="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-cyber-950/95 overflow-y-auto">
+        <!-- Ambient Background Grid Decoration -->
+        <div class="absolute inset-0 pointer-events-none opacity-20" style="background-image: radial-gradient(#00f0ff 1px, transparent 1px); background-size: 32px 32px;"></div>
+
+        <div class="glass-panel rounded-2xl w-full max-w-5xl overflow-hidden flex flex-col lg:flex-row relative z-10 my-auto">
+            
+            <!-- LEFT COLUMN: Photon Engine Credentials & Player Profile -->
+            <div class="w-full lg:w-1/2 p-5 sm:p-7 border-b lg:border-b-0 lg:border-r border-white/10 flex flex-col justify-between gap-5">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center text-white shadow-lg">
+                                <i class="fa-solid fa-atom text-lg"></i>
+                            </div>
+                            <div>
+                                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">PHOTON <span class="text-cyan-400">ARENA</span></h1>
+                                <p class="text-xs text-slate-400">Multi-Room Realtime & Chat Engine</p>
+                            </div>
+                        </div>
+                        <button id="btn-help-modal" type="button" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-circle-question"></i> Get App IDs
+                        </button>
+                    </div>
+
+                    <!-- Player Identity Row -->
+                    <div class="mt-4 bg-slate-900/80 p-3.5 rounded-xl border border-white/5">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">1. Player Identity</label>
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <div class="flex-1">
+                                <input id="input-nickname" type="text" maxlength="18" placeholder="Enter Nickname..." 
+                                    class="w-full bg-cyber-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none transition">
+                            </div>
+                            <div class="flex items-center gap-2 bg-cyber-950 border border-slate-700 rounded-xl px-3 py-1.5">
+                                <span class="text-xs text-slate-400">Color:</span>
+                                <input id="input-color" type="color" value="#00f0ff" class="w-7 h-7 rounded cursor-pointer bg-transparent border-0">
+                                <div class="flex gap-1 ml-1">
+                                    <button type="button" data-preset="#00f0ff" class="color-preset w-5 h-5 rounded-full bg-[#00f0ff] border border-white/40"></button>
+                                    <button type="button" data-preset="#a855f7" class="color-preset w-5 h-5 rounded-full bg-[#a855f7] border border-white/40"></button>
+                                    <button type="button" data-preset="#10b981" class="color-preset w-5 h-5 rounded-full bg-[#10b981] border border-white/40"></button>
+                                    <button type="button" data-preset="#f43f5e" class="color-preset w-5 h-5 rounded-full bg-[#f43f5e] border border-white/40"></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Photon App IDs Configuration -->
+                    <div class="mt-4 bg-slate-900/80 p-3.5 rounded-xl border border-white/5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-semibold uppercase tracking-wider text-slate-400">2. Photon Cloud App IDs</label>
+                            <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                                <input id="chk-save-creds" type="checkbox" checked class="rounded bg-slate-800 border-slate-600 text-cyan-400 focus:ring-0">
+                                <span>Save locally</span>
+                            </label>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-cyan-300 font-medium"><i class="fa-solid fa-bolt mr-1"></i>Photon Realtime App ID</span>
+                                <span id="badge-rt-lobby" class="text-[11px] font-mono text-slate-400">Offline</span>
+                            </div>
+                            <input id="input-rt-appid" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" 
+                                class="w-full font-mono text-xs bg-cyber-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-white outline-none transition">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-purple-300 font-medium"><i class="fa-solid fa-comments mr-1"></i>Photon Chat App ID <span class="text-slate-500">(Optional)</span></span>
+                                <span id="badge-chat-lobby" class="text-[11px] font-mono text-slate-400">Offline</span>
+                            </div>
+                            <input id="input-chat-appid" type="text" placeholder="Optional — falls back to Realtime events if empty" 
+                                class="w-full font-mono text-xs bg-cyber-950 border border-slate-700 focus:border-purple-400 rounded-xl px-3.5 py-2.5 text-white outline-none transition">
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+                            <div class="flex-1">
+                                <select id="select-region" class="w-full bg-cyber-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                                    <option value="us">Region: US East (us)</option>
+                                    <option value="usw">Region: US West (usw)</option>
+                                    <option value="cae">Region: Canada East (cae)</option>
+                                    <option value="eu">Region: Europe (eu)</option>
+                                    <option value="asia">Region: Asia (asia)</option>
+                                    <option value="jp">Region: Japan (jp)</option>
+                                    <option value="au">Region: Australia (au)</option>
+                                    <option value="sa">Region: South America (sa)</option>
+                                </select>
+                            </div>
+                            <button id="btn-connect-photon" type="button" class="cyber-btn px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 whitespace-nowrap">
+                                <i class="fa-solid fa-plug"></i> Connect to Photon
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Offline / Local Simulation Fallback Banner -->
+                <div class="bg-gradient-to-r from-purple-900/40 to-cyan-900/40 border border-cyan-500/30 rounded-xl p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div>
+                        <p class="text-xs font-bold text-white flex items-center gap-1.5">
+                            <i class="fa-solid fa-robot text-cyan-400"></i> Don't have App IDs handy right now?
+                        </p>
+                        <p class="text-[11px] text-slate-300 mt-0.5">Launch an instant local sandbox with simulated AI players & live chat.</p>
+                    </div>
+                    <button id="btn-offline-demo" type="button" class="cyber-btn w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-400/40 font-semibold text-xs whitespace-nowrap">
+                        Launch Offline Demo
+                    </button>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: Create Room & Live Photon Room Browser -->
+            <div class="w-full lg:w-1/2 p-5 sm:p-7 flex flex-col justify-between gap-5 bg-slate-950/40">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-door-open text-cyan-400"></i> 3. Room Hosting & Browser
+                        </h2>
+                        <span id="lobby-connection-pill" class="text-[11px] px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-mono">
+                            Not Connected
+                        </span>
+                    </div>
+
+                    <!-- Create New Room Form -->
+                    <div class="bg-slate-900/90 p-4 rounded-xl border border-white/10 space-y-3">
+                        <p class="text-xs font-semibold text-cyan-300">Host a New Room (Embeds your App IDs into Room Metadata)</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div class="sm:col-span-2">
+                                <input id="input-room-name" type="text" maxlength="24" placeholder="Room Name (e.g. Neon Lounge)" 
+                                    class="w-full bg-cyber-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2 text-xs text-white outline-none">
+                            </div>
+                            <div>
+                                <select id="select-max-players" class="w-full bg-cyber-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                                    <option value="4">Max: 4 Players</option>
+                                    <option value="8" selected>Max: 8 Players</option>
+                                    <option value="16">Max: 16 Players</option>
+                                    <option value="20">Max: 20 Players</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <input id="input-room-passcode" type="text" maxlength="12" placeholder="Optional Room Passcode" 
+                                class="w-full bg-cyber-950 border border-slate-700 focus:border-purple-400 rounded-xl px-3.5 py-2 text-xs text-white outline-none">
+                            <button id="btn-create-room" type="button" class="cyber-btn w-full py-2 px-4 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-500 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-plus"></i> Create & Enter Room
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Active Photon Rooms List -->
+                    <div class="mt-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Active Photon Rooms</span>
+                            <span id="room-count-label" class="text-xs text-slate-500 font-mono">0 rooms</span>
+                        </div>
+                        <div id="room-list-container" class="h-44 overflow-y-auto rounded-xl bg-cyber-950/90 border border-slate-800 p-2.5 space-y-2">
+                            <div class="h-full flex flex-col items-center justify-center text-center text-slate-500 p-4">
+                                <i class="fa-solid fa-satellite-dish text-2xl mb-2 text-slate-600"></i>
+                                <p class="text-xs">Enter your Photon Realtime App ID and click <strong>Connect to Photon</strong> to browse live rooms, or create one above.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Direct Join by Room Name -->
+                <div class="flex gap-2">
+                    <input id="input-direct-room" type="text" placeholder="Or enter exact Room Name to Join..." 
+                        class="flex-1 bg-cyber-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none">
+                    <button id="btn-direct-join" type="button" class="cyber-btn px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs whitespace-nowrap">
+                        Join Room
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- HELP MODAL: HOW TO GET FREE PHOTON REALTIME & CHAT APP IDS            -->
+    <!-- ===================================================================== -->
+    <div id="help-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+        <div class="glass-panel rounded-2xl max-w-lg w-full p-6 border border-cyan-500/30 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-key text-cyan-400"></i> How to Get Free Photon App IDs
+                </h3>
+                <button id="btn-close-help" class="text-slate-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <ol class="list-decimal list-inside space-y-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <li>Go to <a href="https://dashboard.photonengine.com" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline font-semibold">dashboard.photonengine.com</a> and create a free account (20 CCU free forever).</li>
+                <li>Click <strong>"Create a New App"</strong>, choose <strong>Photon Realtime</strong> as the Photon Type, name it, and copy its <strong>App ID</strong>.</li>
+                <li>(Optional) Create a second app with <strong>Photon Chat</strong> as the Photon Type and copy its <strong>App ID</strong>.</li>
+                <li>Paste both IDs into the lobby fields! When you host a room, your room metadata securely stores the room's chat channel & host config so anyone joining your room connects seamlessly.</li>
+            </ol>
+            <div class="pt-2 flex justify-end">
+                <button id="btn-got-it" class="px-5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">Got It</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: ACTIVE MULTIPLAYER GAME ARENA & HUD                           -->
+    <!-- ===================================================================== -->
+    <div id="game-screen" class="hidden flex-1 flex flex-col h-full w-full relative">
+        
+        <!-- TOP HUD BAR -->
+        <header class="h-14 px-3 sm:px-5 bg-cyber-900/95 border-b border-white/10 flex items-center justify-between z-20 shrink-0">
+            <!-- Left: Room Badge & Mode -->
+            <div class="flex items-center gap-3 overflow-hidden">
+                <div class="flex items-center gap-2 bg-slate-800/90 border border-cyan-500/30 px-3 py-1.5 rounded-xl">
+                    <i class="fa-solid fa-gamepad text-cyan-400 text-sm"></i>
+                    <span id="hud-room-name" class="font-bold text-xs sm:text-sm text-white truncate max-w-[120px] sm:max-w-[200px]">Room</span>
+                    <button id="btn-copy-room" title="Copy Room Name" class="text-slate-400 hover:text-cyan-300 text-xs ml-1">
+                        <i class="fa-regular fa-copy"></i>
+                    </button>
+                </div>
+
+                <!-- Connection Badges -->
+                <div class="hidden md:flex items-center gap-2">
+                    <span id="hud-rt-status" class="flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 status-dot-pulse"></span> RT: Connected
+                    </span>
+                    <span id="hud-chat-status" class="flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300">
+                        <span class="w-2 h-2 rounded-full bg-purple-400"></span> Chat: Active
+                    </span>
+                </div>
+            </div>
+
+            <!-- Center/Right: Player Score, Player Count & Room Controls -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div class="flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-xl text-amber-300 text-xs font-bold">
+                    <i class="fa-solid fa-bolt"></i>
+                    <span id="hud-score">0</span>
+                </div>
+
+                <div class="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1 rounded-xl text-slate-200 text-xs font-semibold">
+                    <i class="fa-solid fa-users text-cyan-400"></i>
+                    <span id="hud-player-count">1</span>
+                </div>
+
+                <button id="btn-room-info" title="View Room App IDs & Settings" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-white/10 text-xs">
+                    <i class="fa-solid fa-sliders"></i>
+                </button>
+
+                <button id="btn-toggle-chat-mobile" class="lg:hidden p-2 rounded-xl bg-purple-600/80 hover:bg-purple-600 text-white text-xs relative">
+                    <i class="fa-solid fa-comment-dots"></i>
+                    <span id="chat-unread-dot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+                </button>
+
+                <button id="btn-leave-room" class="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-right-from-bracket"></i> <span class="hidden sm:inline">Leave</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- MAIN CONTENT AREA: 2D ARENA CANVAS + COLLAPSIBLE CHAT SIDEBAR -->
+        <div class="flex-1 flex relative overflow-hidden">
+            
+            <!-- 2D Interactive Canvas Container -->
+            <div id="canvas-wrapper" class="flex-1 relative bg-cyber-950 overflow-hidden">
+                <canvas id="arena-canvas"></canvas>
+
+                <!-- Floating Controls Hint (Bottom Left) -->
+                <div class="absolute bottom-3 left-3 pointer-events-none bg-slate-900/80 backdrop-blur-md border border-white/10 rounded-xl px-3 py-2 text-[11px] text-slate-300 flex items-center gap-3">
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-cyan-300 font-mono">WASD</kbd> / <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-cyan-300 font-mono">Arrows</kbd> Move</span>
+                    <span class="hidden sm:inline text-slate-500">|</span>
+                    <span class="hidden sm:inline"><i class="fa-solid fa-computer-mouse text-cyan-400 mr-1"></i>Click/Tap anywhere to dash-move</span>
+                    <span class="text-slate-500">|</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-purple-300 font-mono">Enter</kbd> Chat</span>
+                </div>
+
+                <!-- Quick Emote Bar (Bottom Center-Left on Desktop) -->
+                <div class="absolute bottom-14 left-3 flex gap-1.5 bg-slate-900/85 backdrop-blur-md border border-white/10 p-1.5 rounded-xl">
+                    <button type="button" data-emote="👋 Hey!" class="emote-btn hover:bg-slate-700 px-2 py-1 rounded-lg text-sm transition" title="Wave">👋</button>
+                    <button type="button" data-emote="🔥 GG!" class="emote-btn hover:bg-slate-700 px-2 py-1 rounded-lg text-sm transition" title="Fire">🔥</button>
+                    <button type="button" data-emote="⚡ Let's go!" class="emote-btn hover:bg-slate-700 px-2 py-1 rounded-lg text-sm transition" title="Bolt">⚡</button>
+                    <button type="button" data-emote="😂 Haha" class="emote-btn hover:bg-slate-700 px-2 py-1 rounded-lg text-sm transition" title="Laugh">😂</button>
+                </div>
+            </div>
+
+            <!-- COLLAPSIBLE PHOTON CHAT SIDEBAR -->
+            <aside id="chat-sidebar" class="fixed lg:static inset-y-14 right-0 w-80 sm:w-96 bg-cyber-900/95 lg:bg-cyber-900 border-l border-white/10 flex flex-col z-30 transform translate-x-full lg:translate-x-0 transition-transform duration-200">
+                <!-- Channel Tabs -->
+                <div class="p-2.5 border-b border-white/10 flex items-center justify-between bg-slate-950/50">
+                    <div class="flex gap-1.5">
+                        <button id="tab-room-chat" type="button" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-xs font-bold flex items-center gap-1.5">
+                            <i class="fa-solid fa-hashtag"></i> Room Chat
+                        </button>
+                        <button id="tab-global-chat" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800/70 text-slate-400 hover:text-white text-xs font-semibold flex items-center gap-1.5">
+                            <i class="fa-solid fa-globe"></i> Global Lobby
+                        </button>
+                    </div>
+                    <button id="btn-close-chat-mobile" class="lg:hidden text-slate-400 hover:text-white p-1.5">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- Active Players Pill Strip -->
+                <div id="roster-strip" class="px-3 py-2 border-b border-white/5 flex items-center gap-1.5 overflow-x-auto bg-slate-900/50 shrink-0">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <!-- Chat Messages Stream -->
+                <div id="chat-messages" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 text-xs select-text">
+                    <!-- Chat bubbles appear here -->
+                </div>
+
+                <!-- Chat Message Input Form -->
+                <form id="chat-form" class="p-3 border-t border-white/10 bg-slate-950/70 flex gap-2 shrink-0">
+                    <input id="chat-input" type="text" maxlength="140" placeholder="Send message to room..." autocomplete="off"
+                        class="flex-1 bg-cyber-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none">
+                    <button type="submit" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 text-white font-bold text-xs hover:opacity-95 transition">
+                        <i class="fa-solid fa-paper-plane"></i>
+                    </button>
+                </form>
+            </aside>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ROOM INSPECTOR MODAL (View Embedded Realtime & Chat IDs inside Room)  -->
+    <!-- ===================================================================== -->
+    <div id="room-inspector-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+        <div class="glass-panel rounded-2xl max-w-md w-full p-5 border border-cyan-500/30 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-server text-cyan-400"></i> Active Room Configuration
+                </h3>
+                <button id="btn-close-inspector" class="text-slate-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="space-y-3 text-xs">
+                <div class="bg-slate-900 p-3 rounded-xl border border-white/5">
+                    <span class="text-slate-400 block mb-1">Room Name & Region</span>
+                    <span id="insp-room-meta" class="font-mono text-white font-bold">Neon Lounge (us)</span>
+                </div>
+                <div class="bg-slate-900 p-3 rounded-xl border border-white/5">
+                    <span class="text-cyan-400 block mb-1">Embedded Photon Realtime App ID</span>
+                    <span id="insp-rt-id" class="font-mono text-slate-200 break-all">Not Set (Offline Mode)</span>
+                </div>
+                <div class="bg-slate-900 p-3 rounded-xl border border-white/5">
+                    <span class="text-purple-400 block mb-1">Embedded Photon Chat App ID / Channel</span>
+                    <span id="insp-chat-id" class="font-mono text-slate-200 break-all">Fallback Realtime Relay</span>
+                </div>
+            </div>
+            <div class="flex justify-end">
+                <button id="btn-done-inspector" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- GAME ENGINE, PHOTON REALTIME & PHOTON CHAT JAVASCRIPT                 -->
+    <!-- ===================================================================== -->
+    <script>
+        /**
+         * Photon Cyber Arena — Complete Single-File Multiplayer Engine
+         * Integrates:
+         * 1. Photon Realtime JS SDK (LoadBalancingClient) for Room Hosting, Lobby Lists & Position Sync
+         * 2. Photon Chat JS SDK (ChatClient) for Room & Global Channels (with automatic Realtime fallback)
+         * 3. Graceful Local Sandbox Mode with Simulated AI Players if offline or no App IDs are provided
+         */
+
+        // =========================================================================
+        // 1. GLOBAL STATE & CONSTANTS
+        // =========================================================================
+        const WORLD_WIDTH = 2000;
+        const WORLD_HEIGHT = 1400;
+        const PLAYER_RADIUS = 22;
+        const PLAYER_SPEED = 310; // pixels per second
+        const SYNC_RATE_MS = 50;  // 20 Hz network position broadcast
+
+        // Custom Photon Event Codes
+        const EV_PLAYER_MOVE = 1;
+        const EV_PLAYER_INFO = 2;
+        const EV_CHAT_FALLBACK = 3;
+        const EV_ORB_COLLECT = 4;
+
+        const state = {
+            mode: 'offline', // 'photon' | 'offline'
+            rtAppId: '',
+            chatAppId: '',
+            region: 'us',
+            nickname: 'CyberRunner',
+            color: '#00f0ff',
+            roomName: '',
+            roomPasscode: '',
+            maxPlayers: 8,
+            activeChannel: 'room', // 'room' | 'global'
+            rtConnected: false,
+            chatConnected: false,
+            inRoom: false,
+            score: 0,
+            lastSyncTime: 0,
+            lastFrameTime: performance.now(),
+            localPlayer: {
+                id: 'local',
+                x: WORLD_WIDTH / 2,
+                y: WORLD_HEIGHT / 2,
+                vx: 0,
+                vy: 0,
+                targetX: null,
+                targetY: null,
+                nickname: 'CyberRunner',
+                color: '#00f0ff',
+                score: 0,
+                chatBubble: null,
+                chatBubbleExpires: 0
+            },
+            remotePlayers: new Map(), // id -> player object with targetX/targetY for smooth lerp
+            orbs: [],
+            obstacles: [],
+            particles: [],
+            keys: {},
+            camera: { x: 0, y: 0 },
+            chatHistory: {
+                room: [],
+                global: []
+            },
+            photonRtClient: null,
+            photonChatClient: null,
+            availableRooms: []
+        };
+
+        // =========================================================================
+        // 2. DOM ELEMENT REFERENCES
+        // =========================================================================
+        const el = {
+            lobbyScreen: document.getElementById('lobby-screen'),
+            gameScreen: document.getElementById('game-screen'),
+            inputNickname: document.getElementById('input-nickname'),
+            inputColor: document.getElementById('input-color'),
+            inputRtAppId: document.getElementById('input-rt-appid'),
+            inputChatAppId: document.getElementById('input-chat-appid'),
+            selectRegion: document.getElementById('select-region'),
+            chkSaveCreds: document.getElementById('chk-save-creds'),
+            btnConnectPhoton: document.getElementById('btn-connect-photon'),
+            btnOfflineDemo: document.getElementById('btn-offline-demo'),
+            badgeRtLobby: document.getElementById('badge-rt-lobby'),
+            badgeChatLobby: document.getElementById('badge-chat-lobby'),
+            lobbyConnectionPill: document.getElementById('lobby-connection-pill'),
+            inputRoomName: document.getElementById('input-room-name'),
+            selectMaxPlayers: document.getElementById('select-max-players'),
+            inputRoomPasscode: document.getElementById('input-room-passcode'),
+            btnCreateRoom: document.getElementById('btn-create-room'),
+            roomListContainer: document.getElementById('room-list-container'),
+            roomCountLabel: document.getElementById('room-count-label'),
+            inputDirectRoom: document.getElementById('input-direct-room'),
+            btnDirectJoin: document.getElementById('btn-direct-join'),
+            hudRoomName: document.getElementById('hud-room-name'),
+            hudRtStatus: document.getElementById('hud-rt-status'),
+            hudChatStatus: document.getElementById('hud-chat-status'),
+            hudScore: document.getElementById('hud-score'),
+            hudPlayerCount: document.getElementById('hud-player-count'),
+            canvas: document.getElementById('arena-canvas'),
+            canvasWrapper: document.getElementById('canvas-wrapper'),
+            chatSidebar: document.getElementById('chat-sidebar'),
+            chatMessages: document.getElementById('chat-messages'),
+            chatForm: document.getElementById('chat-form'),
+            chatInput: document.getElementById('chat-input'),
+            rosterStrip: document.getElementById('roster-strip'),
+            tabRoomChat: document.getElementById('tab-room-chat'),
+            tabGlobalChat: document.getElementById('tab-global-chat'),
+            chatUnreadDot: document.getElementById('chat-unread-dot'),
+            toastContainer: document.getElementById('toast-container')
+        };
+
+        const ctx = el.canvas.getContext('2d');
+
+        // =========================================================================
+        // 3. UTILITY FUNCTIONS (TOASTS, STORAGE, ARENA GENERATION)
+        // =========================================================================
+        function showToast(message, type = 'info') {
+            const colors = {
+                info: 'bg-slate-800/95 border-cyan-500/40 text-cyan-200',
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+                warn: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+                error: 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+            };
+            const icons = {
+                info: 'fa-circle-info text-cyan-400',
+                success: 'fa-circle-check text-emerald-400',
+                warn: 'fa-triangle-exclamation text-amber-400',
+                error: 'fa-circle-xmark text-rose-400'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(message)}</span>`;
+            el.toastContainer.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3400);
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function loadSavedCredentials() {
+            try {
+                const saved = JSON.parse(localStorage.getItem('photon_arena_creds') || '{}');
+                if (saved.nickname) el.inputNickname.value = saved.nickname;
+                else el.inputNickname.value = 'Player_' + Math.floor(100 + Math.random() * 900);
+
+                if (saved.color) {
+                    el.inputColor.value = saved.color;
+                    state.color = saved.color;
+                }
+                if (saved.rtAppId) el.inputRtAppId.value = saved.rtAppId;
+                if (saved.chatAppId) el.inputChatAppId.value = saved.chatAppId;
+                if (saved.region) el.selectRegion.value = saved.region;
+            } catch (e) {
+                el.inputNickname.value = 'Player_' + Math.floor(100 + Math.random() * 900);
+            }
+        }
+
+        function saveCredentialsIfEnabled() {
+            if (!el.chkSaveCreds.checked) return;
+            try {
+                localStorage.setItem('photon_arena_creds', JSON.stringify({
+                    nickname: el.inputNickname.value.trim(),
+                    color: el.inputColor.value,
+                    rtAppId: el.inputRtAppId.value.trim(),
+                    chatAppId: el.inputChatAppId.value.trim(),
+                    region: el.selectRegion.value
+                }));
+            } catch (e) { /* Ignore storage quota errors */ }
+        }
+
+        function generateArenaWorld(seedStr = 'default') {
+            // Deterministic pseudo-random generator based on room name so all players share identical obstacles
+            let seed = 0;
+            for (let i = 0; i < seedStr.length; i++) seed = (seed * 31 + seedStr.charCodeAt(i)) >>> 0;
+            const rand = () => {
+                seed = (seed * 1664525 + 1013904223) >>> 0;
+                return seed / 4294967296;
+            };
+
+            state.obstacles = [
+                // Central Hangout Plaza Ring Pillars
+                { x: WORLD_WIDTH / 2 - 220, y: WORLD_HEIGHT / 2 - 160, w: 60, h: 60, label: 'NEXUS' },
+                { x: WORLD_WIDTH / 2 + 160, y: WORLD_HEIGHT / 2 - 160, w: 60, h: 60, label: 'NEXUS' },
+                { x: WORLD_WIDTH / 2 - 220, y: WORLD_HEIGHT / 2 + 100, w: 60, h: 60, label: 'NEXUS' },
+                { x: WORLD_WIDTH / 2 + 160, y: WORLD_HEIGHT / 2 + 100, w: 60, h: 60, label: 'NEXUS' },
+            ];
+
+            for (let i = 0; i < 12; i++) {
+                const w = 70 + Math.floor(rand() * 90);
+                const h = 70 + Math.floor(rand() * 90);
+                const x = 140 + Math.floor(rand() * (WORLD_WIDTH - 280 - w));
+                const y = 140 + Math.floor(rand() * (WORLD_HEIGHT - 280 - h));
+                // Keep spawn center clear
+                if (Math.hypot(x - WORLD_WIDTH / 2, y - WORLD_HEIGHT / 2) > 260) {
+                    state.obstacles.push({ x, y, w, h });
+                }
+            }
+
+            state.orbs = [];
+            for (let i = 0; i < 28; i++) {
+                state.orbs.push({
+                    id: i,
+                    x: 100 + rand() * (WORLD_WIDTH - 200),
+                    y: 100 + rand() * (WORLD_HEIGHT - 200),
+                    color: i % 3 === 0 ? '#00f0ff' : (i % 3 === 1 ? '#a855f7' : '#f59e0b'),
+                    pulse: rand() * Math.PI * 2
+                });
+            }
+        }
+
+        // =========================================================================
+        // 4. PHOTON REALTIME & PHOTON CHAT INTEGRATION
+        // =========================================================================
+        function isValidUuid(id) {
+            return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id.trim());
+        }
+
+        function connectToPhotonServices() {
+            const rtId = el.inputRtAppId.value.trim();
+            const chatId = el.inputChatAppId.value.trim();
+            const region = el.selectRegion.value;
+            const nickname = el.inputNickname.value.trim() || 'CyberPlayer';
+
+            if (!rtId) {
+                showToast('Please enter a Photon Realtime App ID, or click "Launch Offline Demo".', 'warn');
+                return;
+            }
+            if (!isValidUuid(rtId)) {
+                showToast('Invalid Photon Realtime App ID format (expected 36-char UUID).', 'error');
+                return;
+            }
+            if (typeof Photon === 'undefined' || !Photon.LoadBalancing) {
+                showToast('Photon SDK failed to load from CDN. Launching Offline Sandbox instead.', 'warn');
+                startOfflineSandbox();
+                return;
+            }
+
+            saveCredentialsIfEnabled();
+            state.rtAppId = rtId;
+            state.chatAppId = chatId;
+            state.region = region;
+            state.nickname = nickname;
+            state.color = el.inputColor.value;
+            state.mode = 'photon';
+
+            // Clean up existing clients if reconnecting
+            if (state.photonRtClient) {
+                try { state.photonRtClient.disconnect(); } catch (e) {}
+            }
+            if (state.photonChatClient) {
+                try { state.photonChatClient.disconnect(); } catch (e) {}
+            }
+
+            el.badgeRtLobby.textContent = 'Connecting...';
+            el.badgeRtLobby.className = 'text-[11px] font-mono text-amber-400';
+            el.lobbyConnectionPill.textContent = 'Connecting to Photon Cloud...';
+
+            // ---------------------------------------------------------------------
+            // A. Initialize Photon Realtime LoadBalancingClient
+            // ---------------------------------------------------------------------
+            const lbc = new Photon.LoadBalancing.LoadBalancingClient(
+                Photon.ConnectionProtocol.Wss,
+                rtId,
+                '1.0'
+            );
+            state.photonRtClient = lbc;
+
+            lbc.onStateChange = (newState) => {
+                const StateEnum = Photon.LoadBalancing.LoadBalancingClient.State;
+                if (newState === StateEnum.JoinedLobby) {
+                    state.rtConnected = true;
+                    el.badgeRtLobby.textContent = `Connected (${region.toUpperCase()})`;
+                    el.badgeRtLobby.className = 'text-[11px] font-mono text-emerald-400';
+                    el.lobbyConnectionPill.textContent = `Online • Region: ${region.toUpperCase()}`;
+                    el.lobbyConnectionPill.className = 'text-[11px] px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-500/40 font-mono';
+                    showToast('Connected to Photon Realtime Master Server!', 'success');
+                } else if (newState === StateEnum.Disconnected) {
+                    state.rtConnected = false;
+                    el.badgeRtLobby.textContent = 'Disconnected';
+                    el.badgeRtLobby.className = 'text-[11px] font-mono text-rose-400';
+                    el.lobbyConnectionPill.textContent = 'Disconnected';
+                }
+            };
+
+            lbc.onError = (errorCode, errorMsg) => {
+                showToast(`Photon Realtime Error (${errorCode}): ${errorMsg}`, 'error');
+                el.badgeRtLobby.textContent = 'Error';
+                el.badgeRtLobby.className = 'text-[11px] font-mono text-rose-400';
+            };
+
+            lbc.onRoomListUpdate = (rooms) => {
+                state.availableRooms = rooms;
+                renderRoomBrowser(rooms);
+            };
+
+            lbc.onJoinRoom = () => {
+                const room = lbc.myRoom();
+                const props = room.getCustomProperties() || {};
+                
+                // If the host embedded a specific Chat App ID in this room's metadata, adopt it!
+                if (props.chatAppId && isValidUuid(props.chatAppId) && !state.chatAppId) {
+                    state.chatAppId = props.chatAppId;
+                    connectPhotonChat(props.chatAppId, room.name);
+                }
+
+                enterArenaView(room.name);
+                
+                // Broadcast our player profile (nickname & color) to everyone in room
+                broadcastPlayerProfile();
+
+                // Populate existing actors already in room
+                const actors = lbc.myRoomActors();
+                Object.values(actors).forEach(actor => {
+                    if (!actor.isLocal) {
+                        const actorProps = actor.getCustomProperties() || {};
+                        upsertRemotePlayer(actor.actorNr, {
+                            nickname: actor.name || actorProps.nickname || `Player_${actor.actorNr}`,
+                            color: actorProps.color || '#a855f7',
+                            x: WORLD_WIDTH / 2,
+                            y: WORLD_HEIGHT / 2
+                        });
+                    }
+                });
+
+                // Subscribe Photon Chat to this room's dedicated channel if Chat is connected
+                if (state.photonChatClient && state.chatConnected) {
+                    state.photonChatClient.subscribe([`room_${room.name}`, 'global_lobby']);
+                }
+
+                addSystemChatMessage('room', `Joined Photon Room "${room.name}" (${Object.keys(actors).length} players online).`);
+            };
+
+            lbc.onActorJoin = (actor) => {
+                if (actor.isLocal) return;
+                const props = actor.getCustomProperties() || {};
+                const name = actor.name || props.nickname || `Player_${actor.actorNr}`;
+                upsertRemotePlayer(actor.actorNr, {
+                    nickname: name,
+                    color: props.color || '#a855f7',
+                    x: WORLD_WIDTH / 2,
+                    y: WORLD_HEIGHT / 2
+                });
+                broadcastPlayerProfile();
+                addSystemChatMessage('room', `${name} joined the arena.`);
+                updateHudCounts();
+            };
+
+            lbc.onActorLeave = (actor) => {
+                const existing = state.remotePlayers.get(actor.actorNr);
+                const name = existing ? existing.nickname : (actor.name || `Player_${actor.actorNr}`);
+                state.remotePlayers.delete(actor.actorNr);
+                addSystemChatMessage('room', `${name} left the arena.`);
+                updateHudCounts();
+            };
+
+            lbc.onEvent = (code, content, actorNr) => {
+                if (code === EV_PLAYER_MOVE && content) {
+                    upsertRemotePlayer(actorNr, {
+                        x: content.x,
+                        y: content.y,
+                        vx: content.vx || 0,
+                        vy: content.vy || 0
+                    });
+                } else if (code === EV_PLAYER_INFO && content) {
+                    upsertRemotePlayer(actorNr, {
+                        nickname: content.nickname,
+                        color: content.color,
+                        score: content.score || 0
+                    });
+                } else if (code === EV_CHAT_FALLBACK && content) {
+                    // Fallback chat delivered via Photon Realtime Events when Chat App ID is omitted
+                    const sender = state.remotePlayers.get(actorNr);
+                    const senderName = content.nickname || (sender ? sender.nickname : `Player_${actorNr}`);
+                    const senderColor = content.color || (sender ? sender.color : '#00f0ff');
+                    receiveChatMessage(content.channel || 'room', senderName, senderColor, content.text, actorNr);
+                } else if (code === EV_ORB_COLLECT && content) {
+                    const orb = state.orbs.find(o => o.id === content.orbId);
+                    if (orb) {
+                        orb.x = content.newX;
+                        orb.y = content.newY;
+                    }
+                }
+            };
+
+            lbc.myActor().setName(nickname);
+            lbc.myActor().setCustomProperties({ nickname, color: state.color });
+            lbc.connectToRegionMaster(region);
+
+            // ---------------------------------------------------------------------
+            // B. Initialize Photon Chat Client (if Chat App ID is provided)
+            // ---------------------------------------------------------------------
+            if (chatId && isValidUuid(chatId)) {
+                connectPhotonChat(chatId);
+            } else {
+                el.badgeChatLobby.textContent = 'Realtime Relay Mode';
+                el.badgeChatLobby.className = 'text-[11px] font-mono text-cyan-300';
+            }
+        }
+
+        function connectPhotonChat(chatId, autoJoinRoomChannel = null) {
+            if (!Photon || !Photon.Chat) return;
+            el.badgeChatLobby.textContent = 'Connecting Chat...';
+            el.badgeChatLobby.className = 'text-[11px] font-mono text-amber-400';
+
+            const chatClient = new Photon.Chat.ChatClient(
+                Photon.ConnectionProtocol.Wss,
+                chatId,
+                '1.0'
+            );
+            state.photonChatClient = chatClient;
+
+            chatClient.onStateChange = (chatState) => {
+                const ChatState = Photon.Chat.ChatClient.ChatState;
+                if (chatState === ChatState.ConnectedToFrontEnd) {
+                    state.chatConnected = true;
+                    el.badgeChatLobby.textContent = 'Chat Connected';
+                    el.badgeChatLobby.className = 'text-[11px] font-mono text-emerald-400';
+                    updateHudConnectionBadges();
+
+                    const channels = ['global_lobby'];
+                    if (state.roomName) channels.push(`room_${state.roomName}`);
+                    if (autoJoinRoomChannel) channels.push(`room_${autoJoinRoomChannel}`);
+                    chatClient.subscribe(channels);
+                } else if (chatState === ChatState.Disconnected) {
+                    state.chatConnected = false;
+                    updateHudConnectionBadges();
+                }
+            };
+
+            chatClient.onError = (errCode, errMsg) => {
+                showToast(`Photon Chat Error (${errCode}): ${errMsg}. Using Realtime Chat relay.`, 'warn');
+                state.chatConnected = false;
+                updateHudConnectionBadges();
+            };
+
+            chatClient.onChatMessages = (channelName, messages) => {
+                const targetTab = channelName === 'global_lobby' ? 'global' : 'room';
+                messages.forEach(msg => {
+                    // Format payload as JSON { text, color, actorId } or plain string
+                    let text = msg.content;
+                    let color = '#00f0ff';
+                    let actorId = null;
+                    try {
+                        const parsed = JSON.parse(msg.content);
+                        if (parsed && parsed.text) {
+                            text = parsed.text;
+                            color = parsed.color || color;
+                            actorId = parsed.actorId || null;
+                        }
+                    } catch (e) { /* Plain string message */ }
+
+                    // Avoid duplicating our own local echo
+                    if (msg.sender === state.nickname && actorId === 'local') return;
+                    receiveChatMessage(targetTab, msg.sender, color, text, actorId);
+                });
+            };
+
+            chatClient.connectToRegionFrontEnd(state.region, state.nickname);
+        }
+
+        function broadcastPlayerProfile() {
+            if (state.mode !== 'photon' || !state.photonRtClient || !state.inRoom) return;
+            state.photonRtClient.myActor().setCustomProperties({
+                nickname: state.nickname,
+                color: state.color
+            });
+            state.photonRtClient.raiseEvent(EV_PLAYER_INFO, {
+                nickname: state.nickname,
+                color: state.color,
+                score: state.score
+            }, { receivers: Photon.LoadBalancing.Constants.ReceiverGroup.Others });
+        }
+
+        function broadcastLocalMovement() {
+            if (state.mode !== 'photon' || !state.photonRtClient || !state.inRoom) return;
+            state.photonRtClient.raiseEvent(EV_PLAYER_MOVE, {
+                x: Math.round(state.localPlayer.x),
+                y: Math.round(state.localPlayer.y),
+                vx: Math.round(state.localPlayer.vx),
+                vy: Math.round(state.localPlayer.vy)
+            }, { receivers: Photon.LoadBalancing.Constants.ReceiverGroup.Others });
+        }
+
+        // =========================================================================
+        // 5. ROOM HOSTING, BROWSING & JOINING LOGIC
+        // =========================================================================
+        function renderRoomBrowser(rooms) {
+            el.roomCountLabel.textContent = `${rooms.length} room${rooms.length === 1 ? '' : 's'}`;
+            if (!rooms.length) {
+                el.roomListContainer.innerHTML = `
+                    <div class="h-full flex flex-col items-center justify-center text-center text-slate-500 p-4">
+                        <i class="fa-solid fa-door-open text-2xl mb-2 text-slate-600"></i>
+                        <p class="text-xs">No public rooms open in <strong>${state.region.toUpperCase()}</strong> right now. Create one above!</p>
+                    </div>`;
+                return;
+            }
+
+            el.roomListContainer.innerHTML = '';
+            rooms.forEach(room => {
+                const props = room.getCustomProperties() || {};
+                const hasPasscode = Boolean(props.passcode);
+                const hostName = props.host || 'Host';
+                const hasCustomChat = Boolean(props.chatAppId);
+
+                const card = document.createElement('div');
+                card.className = 'flex items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-white/10 hover:border-cyan-400/50 transition';
+                card.innerHTML = `
+                    <div class="overflow-hidden pr-2">
+                        <div class="flex items-center gap-1.5">
+                            ${hasPasscode ? '<i class="fa-solid fa-lock text-amber-400 text-[11px]" title="Passcode Protected"></i>' : ''}
+                            <span class="font-bold text-xs text-white truncate">${escapeHtml(room.name)}</span>
+                            ${hasCustomChat ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">Chat ID</span>' : ''}
+                        </div>
+                        <p class="text-[11px] text-slate-400 truncate">Host: ${escapeHtml(hostName)} • ${room.playerCount}/${room.maxPlayers || 8} players</p>
+                    </div>
+                    <button type="button" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500 text-cyan-300 hover:text-slate-950 font-bold text-xs transition shrink-0">
+                        Join
+                    </button>
+                `;
+                card.querySelector('button').addEventListener('click', () => {
+                    if (hasPasscode) {
+                        const entered = el.inputRoomPasscode.value.trim();
+                        if (entered !== props.passcode) {
+                            showToast('This room requires a passcode. Enter it in the "Optional Room Passcode" box first!', 'warn');
+                            el.inputRoomPasscode.focus();
+                            return;
+                        }
+                    }
+                    joinPhotonRoom(room.name);
+                });
+                el.roomListContainer.appendChild(card);
+            });
+        }
+
+        function createAndJoinPhotonRoom() {
+            const roomName = el.inputRoomName.value.trim() || `Arena_${Math.floor(100 + Math.random() * 900)}`;
+            const maxPlayers = parseInt(el.selectMaxPlayers.value, 10) || 8;
+            const passcode = el.inputRoomPasscode.value.trim();
+
+            state.nickname = el.inputNickname.value.trim() || 'CyberPlayer';
+            state.color = el.inputColor.value;
+            state.roomPasscode = passcode;
+            state.maxPlayers = maxPlayers;
+
+            if (state.mode !== 'photon' || !state.rtConnected) {
+                if (el.inputRtAppId.value.trim()) {
+                    showToast('Connecting to Photon first... Click Create again once connected.', 'info');
+                    connectToPhotonServices();
+                    return;
+                }
+                // Launch Offline Sandbox with custom room name
+                startOfflineSandbox(roomName);
+                return;
+            }
+
+            // Embed Realtime App ID, Chat App ID, Host Name, and Passcode into Photon Room Custom Properties
+            const customProps = {
+                host: state.nickname,
+                rtAppId: state.rtAppId,
+                chatAppId: state.chatAppId || '',
+                passcode: passcode || ''
+            };
+
+            state.photonRtClient.createRoom(roomName, {
+                maxPlayers: maxPlayers,
+                isVisible: true,
+                isOpen: true,
+                customGameProperties: customProps,
+                propsListedInLobby: ['host', 'rtAppId', 'chatAppId', 'passcode']
+            });
+        }
+
+        function joinPhotonRoom(roomName) {
+            if (!roomName) {
+                showToast('Please enter a Room Name to join.', 'warn');
+                return;
+            }
+            if (state.mode !== 'photon' || !state.rtConnected) {
+                startOfflineSandbox(roomName);
+                return;
+            }
+            state.photonRtClient.joinOrCreateRoom(roomName, { maxPlayers: 8 });
+        }
+
+        // =========================================================================
+        // 6. OFFLINE / SIMULATED BOT SANDBOX MODE
+        // =========================================================================
+        let botInterval = null;
+
+        function startOfflineSandbox(customRoomName = 'Cyber Sandbox (Local)') {
+            state.mode = 'offline';
+            state.rtAppId = el.inputRtAppId.value.trim() || 'OFFLINE-SANDBOX-MODE';
+            state.chatAppId = el.inputChatAppId.value.trim() || 'LOCAL-CHAT-SIMULATOR';
+            state.nickname = el.inputNickname.value.trim() || 'CyberRunner';
+            state.color = el.inputColor.value;
+
+            enterArenaView(customRoomName);
+
+            // Spawn 3 friendly simulated bots so the user can experience movement & chat immediately
+            const bots = [
+                { id: 'bot_1', nickname: 'Nova_AI', color: '#a855f7', x: WORLD_WIDTH / 2 + 130, y: WORLD_HEIGHT / 2 - 60 },
+                { id: 'bot_2', nickname: 'VortexBot', color: '#10b981', x: WORLD_WIDTH / 2 - 140, y: WORLD_HEIGHT / 2 + 80 },
+                { id: 'bot_3', nickname: 'PixelDrift', color: '#f43f5e', x: WORLD_WIDTH / 2 + 60, y: WORLD_HEIGHT / 2 + 120 }
+            ];
+
+            bots.forEach(b => upsertRemotePlayer(b.id, b));
+            addSystemChatMessage('room', 'Offline Sandbox active! Simulated players are roaming the arena. Paste Photon App IDs in the lobby anytime for live cloud multiplayer.');
+
+            const botLines = [
+                'Welcome to Photon Cyber Arena! ⚡',
+                'You can embed your own Realtime & Chat App IDs when creating a room!',
+                'Collecting energy orbs boosts your arena score!',
+                'Nice moves! 👋'
+            ];
+            let lineIdx = 0;
+
+            clearInterval(botInterval);
+            botInterval = setInterval(() => {
+                if (!state.inRoom || state.mode !== 'offline') return;
+                state.remotePlayers.forEach((bot, id) => {
+                    if (Math.random() < 0.45) {
+                        bot.targetX = Math.max(120, Math.min(WORLD_WIDTH - 120, bot.x + (Math.random() - 0.5) * 340));
+                        bot.targetY = Math.max(120, Math.min(WORLD_HEIGHT - 120, bot.y + (Math.random() - 0.5) * 340));
+                    }
+                });
+
+                if (Math.random() < 0.35) {
+                    const botKeys = Array.from(state.remotePlayers.keys());
+                    const randomBot = state.remotePlayers.get(botKeys[Math.floor(Math.random() * botKeys.length)]);
+                    if (randomBot) {
+                        receiveChatMessage('room', randomBot.nickname, randomBot.color, botLines[lineIdx % botLines.length], randomBot.id);
+                        lineIdx++;
+                    }
+                }
+            }, 2600);
+        }
+
+        // =========================================================================
+        // 7. ENTER / LEAVE ARENA & CHAT MESSAGING
+        // =========================================================================
+        function enterArenaView(roomName) {
+            state.roomName = roomName;
+            state.inRoom = true;
+            state.score = 0;
+            state.remotePlayers.clear();
+            state.chatHistory.room = [];
+            state.chatHistory.global = [];
+
+            state.localPlayer.nickname = state.nickname;
+            state.localPlayer.color = state.color;
+            state.localPlayer.x = WORLD_WIDTH / 2;
+            state.localPlayer.y = WORLD_HEIGHT / 2;
+            state.localPlayer.targetX = null;
+            state.localPlayer.targetY = null;
+
+            generateArenaWorld(roomName);
+
+            el.hudRoomName.textContent = roomName;
+            el.hudScore.textContent = '0';
+            updateHudConnectionBadges();
+            updateHudCounts();
+            renderChatMessages();
+
+            el.lobbyScreen.classList.add('hidden');
+            el.gameScreen.classList.remove('hidden');
+            resizeCanvas();
+        }
+
+        function leaveArenaRoom() {
+            clearInterval(botInterval);
+            state.inRoom = false;
+            state.remotePlayers.clear();
+
+            if (state.mode === 'photon' && state.photonRtClient && state.photonRtClient.isInRoom()) {
+                state.photonRtClient.leaveRoom();
+            }
+            if (state.photonChatClient && state.chatConnected && state.roomName) {
+                state.photonChatClient.unsubscribe([`room_${state.roomName}`]);
+            }
+
+            el.gameScreen.classList.add('hidden');
+            el.lobbyScreen.classList.remove('hidden');
+        }
+
+        function updateHudConnectionBadges() {
+            if (state.mode === 'offline') {
+                el.hudRtStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> Mode: Local Sandbox`;
+                el.hudChatStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-cyan-400"></span> Chat: Simulated`;
+                return;
+            }
+
+            el.hudRtStatus.innerHTML = state.rtConnected
+                ? `<span class="w-2 h-2 rounded-full bg-emerald-400 status-dot-pulse"></span> RT: ${state.region.toUpperCase()}`
+                : `<span class="w-2 h-2 rounded-full bg-rose-400"></span> RT: Offline`;
+
+            el.hudChatStatus.innerHTML = state.chatConnected
+                ? `<span class="w-2 h-2 rounded-full bg-purple-400 status-dot-pulse"></span> Photon Chat`
+                : `<span class="w-2 h-2 rounded-full bg-cyan-400"></span> RT Relay Chat`;
+        }
+
+        function updateHudCounts() {
+            const total = 1 + state.remotePlayers.size;
+            el.hudPlayerCount.textContent = total;
+
+            // Update roster strip above chat
+            let html = `
+                <div class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-800 border border-white/10 shrink-0">
+                    <span class="w-2 h-2 rounded-full" style="background:${state.color}"></span>
+                    <span class="text-[11px] font-bold text-white">${escapeHtml(state.nickname)} (You)</span>
+                </div>`;
+            state.remotePlayers.forEach(p => {
+                html += `
+                    <div class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-800/60 border border-white/5 shrink-0">
+                        <span class="w-2 h-2 rounded-full" style="background:${p.color}"></span>
+                        <span class="text-[11px] text-slate-300">${escapeHtml(p.nickname)}</span>
+                    </div>`;
+            });
+            el.rosterStrip.innerHTML = html;
+        }
+
+        function upsertRemotePlayer(id, data) {
+            let p = state.remotePlayers.get(id);
+            if (!p) {
+                p = {
+                    id,
+                    nickname: data.nickname || `Player_${id}`,
+                    color: data.color || '#a855f7',
+                    x: data.x ?? WORLD_WIDTH / 2,
+                    y: data.y ?? WORLD_HEIGHT / 2,
+                    targetX: data.x ?? WORLD_WIDTH / 2,
+                    targetY: data.y ?? WORLD_HEIGHT / 2,
+                    score: data.score || 0,
+                    chatBubble: null,
+                    chatBubbleExpires: 0
+                };
+                state.remotePlayers.set(id, p);
+                updateHudCounts();
+            } else {
+                if (data.nickname) { p.nickname = data.nickname; updateHudCounts(); }
+                if (data.color) { p.color = data.color; updateHudCounts(); }
+                if (typeof data.x === 'number') p.targetX = data.x;
+                if (typeof data.y === 'number') p.targetY = data.y;
+                if (typeof data.score === 'number') p.score = data.score;
+            }
+        }
+
+        function sendChatMessage(rawText) {
+            const text = rawText.trim();
+            if (!text) return;
+
+            const channel = state.activeChannel;
+            // Show locally right away
+            receiveChatMessage(channel, state.nickname, state.color, text, 'local');
+
+            if (state.mode === 'photon') {
+                // 1. Primary: Photon Chat SDK if connected
+                if (state.photonChatClient && state.chatConnected) {
+                    const targetChannel = channel === 'global' ? 'global_lobby' : `room_${state.roomName}`;
+                    const payload = JSON.stringify({
+                        text,
+                        color: state.color,
+                        actorId: state.photonRtClient ? state.photonRtClient.myActor().actorNr : 'local'
+                    });
+                    state.photonChatClient.publishMessage(targetChannel, payload);
+                } 
+                // 2. Fallback: Photon Realtime Event if Chat App ID wasn't provided
+                else if (state.photonRtClient && state.inRoom) {
+                    state.photonRtClient.raiseEvent(EV_CHAT_FALLBACK, {
+                        channel,
+                        nickname: state.nickname,
+                        color: state.color,
+                        text
+                    }, { receivers: Photon.LoadBalancing.Constants.ReceiverGroup.Others });
+                }
+            }
+        }
+
+        function receiveChatMessage(channel, sender, color, text, actorId = null) {
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            state.chatHistory[channel].push({ sender, color, text, time, system: false });
+            if (state.chatHistory[channel].length > 80) state.chatHistory[channel].shift();
+
+            // Trigger overhead speech bubble in game world
+            if (channel === 'room') {
+                if (actorId === 'local') {
+                    state.localPlayer.chatBubble = text;
+                    state.localPlayer.chatBubbleExpires = performance.now() + 5000;
+                } else if (actorId !== null && state.remotePlayers.has(actorId)) {
+                    const rp = state.remotePlayers.get(actorId);
+                    rp.chatBubble = text;
+                    rp.chatBubbleExpires = performance.now() + 5000;
+                } else {
+                    // Match by nickname fallback
+                    state.remotePlayers.forEach(rp => {
+                        if (rp.nickname === sender) {
+                            rp.chatBubble = text;
+                            rp.chatBubbleExpires = performance.now() + 5000;
+                        }
+                    });
+                }
+            }
+
+            if (state.activeChannel === channel) {
+                renderChatMessages();
+            }
+            if (el.chatSidebar.classList.contains('translate-x-full')) {
+                el.chatUnreadDot.classList.remove('hidden');
+            }
+        }
+
+        function addSystemChatMessage(channel, text) {
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            state.chatHistory[channel].push({ text, time, system: true });
+            if (state.activeChannel === channel) renderChatMessages();
+        }
+
+        function renderChatMessages() {
+            const list = state.chatHistory[state.activeChannel];
+            el.chatMessages.innerHTML = list.map(m => {
+                if (m.system) {
+                    return `<div class="text-[11px] text-cyan-300/80 bg-cyan-950/30 border border-cyan-500/20 rounded-lg px-2.5 py-1.5 text-center">${escapeHtml(m.text)}</div>`;
+                }
+                return `
+                    <div class="bg-slate-800/75 border border-white/5 rounded-xl p-2.5">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="font-bold text-xs" style="color:${m.color}">${escapeHtml(m.sender)}</span>
+                            <span class="text-[10px] text-slate-500 font-mono">${m.time}</span>
+                        </div>
+                        <p class="text-slate-200 break-words leading-relaxed">${escapeHtml(m.text)}</p>
+                    </div>`;
+            }).join('');
+            el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+        }
+
+        // =========================================================================
+        // 8. 2D ARENA PHYSICS, COLLISIONS, RENDERING & GAME LOOP
+        // =========================================================================
+        function resizeCanvas() {
+            const rect = el.canvasWrapper.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            el.canvas.width = rect.width * dpr;
+            el.canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function resolveObstacleCollisions(entity) {
+            // Arena outer walls
+            entity.x = Math.max(PLAYER_RADIUS + 16, Math.min(WORLD_WIDTH - PLAYER_RADIUS - 16, entity.x));
+            entity.y = Math.max(PLAYER_RADIUS + 16, Math.min(WORLD_HEIGHT - PLAYER_RADIUS - 16, entity.y));
+
+            // Circle vs AABB Obstacles
+            for (const obs of state.obstacles) {
+                const closestX = Math.max(obs.x, Math.min(entity.x, obs.x + obs.w));
+                const closestY = Math.max(obs.y, Math.min(entity.y, obs.y + obs.h));
+                const dx = entity.x - closestX;
+                const dy = entity.y - closestY;
+                const distSq = dx * dx + dy * dy;
+
+                if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+                    const dist = Math.sqrt(distSq) || 0.001;
+                    const overlap = PLAYER_RADIUS - dist;
+                    entity.x += (dx / dist) * overlap;
+                    entity.y += (dy / dist) * overlap;
+                }
+            }
+        }
+
+        function spawnCollectParticles(x, y, color) {
+            for (let i = 0; i < 12; i++) {
+                const angle = (Math.PI * 2 * i) / 12;
+                const speed = 60 + Math.random() * 110;
+                state.particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    color,
+                    life: 0.45
+                });
+            }
+        }
+
+        function updateSimulation(dt, now) {
+            if (!state.inRoom) return;
+
+            const lp = state.localPlayer;
+            let moveX = 0;
+            let moveY = 0;
+
+            if (state.keys['KeyW'] || state.keys['ArrowUp']) moveY -= 1;
+            if (state.keys['KeyS'] || state.keys['ArrowDown']) moveY += 1;
+            if (state.keys['KeyA'] || state.keys['ArrowLeft']) moveX -= 1;
+            if (state.keys['KeyD'] || state.keys['ArrowRight']) moveX += 1;
+
+            if (moveX !== 0 || moveY !== 0) {
+                lp.targetX = null;
+                lp.targetY = null;
+                const len = Math.hypot(moveX, moveY);
+                lp.vx = (moveX / len) * PLAYER_SPEED;
+                lp.vy = (moveY / len) * PLAYER_SPEED;
+            } else if (lp.targetX !== null && lp.targetY !== null) {
+                const dx = lp.targetX - lp.x;
+                const dy = lp.targetY - lp.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist > 8) {
+                    lp.vx = (dx / dist) * PLAYER_SPEED;
+                    lp.vy = (dy / dist) * PLAYER_SPEED;
+                } else {
+                    lp.vx = 0;
+                    lp.vy = 0;
+                    lp.targetX = null;
+                    lp.targetY = null;
+                }
+            } else {
+                lp.vx = 0;
+                lp.vy = 0;
+            }
+
+            lp.x += lp.vx * dt;
+            lp.y += lp.vy * dt;
+            resolveObstacleCollisions(lp);
+
+            // Check collectible energy orbs
+            for (const orb of state.orbs) {
+                orb.pulse += dt * 4;
+                if (Math.hypot(lp.x - orb.x, lp.y - orb.y) < PLAYER_RADIUS + 12) {
+                    state.score += 10;
+                    el.hudScore.textContent = state.score;
+                    spawnCollectParticles(orb.x, orb.y, orb.color);
+                    orb.x = 100 + Math.random() * (WORLD_WIDTH - 200);
+                    orb.y = 100 + Math.random() * (WORLD_HEIGHT - 200);
+
+                    if (state.mode === 'photon' && state.photonRtClient) {
+                        state.photonRtClient.raiseEvent(EV_ORB_COLLECT, {
+                            orbId: orb.id,
+                            newX: Math.round(orb.x),
+                            newY: Math.round(orb.y)
+                        }, { receivers: Photon.LoadBalancing.Constants.ReceiverGroup.Others });
+                    }
+                }
+            }
+
+            // Interpolate Remote Players smoothly
+            const lerpFactor = Math.min(1, dt * 12);
+            state.remotePlayers.forEach(rp => {
+                rp.x += (rp.targetX - rp.x) * lerpFactor;
+                rp.y += (rp.targetY - rp.y) * lerpFactor;
+                resolveObstacleCollisions(rp);
+            });
+
+            // Update particles
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const pt = state.particles[i];
+                pt.x += pt.vx * dt;
+                pt.y += pt.vy * dt;
+                pt.life -= dt;
+                if (pt.life <= 0) state.particles.splice(i, 1);
+            }
+
+            // Broadcast position to Photon Realtime at 20 Hz
+            if (now - state.lastSyncTime >= SYNC_RATE_MS) {
+                state.lastSyncTime = now;
+                broadcastLocalMovement();
+            }
+
+            // Smooth camera follow
+            const viewW = el.canvasWrapper.clientWidth;
+            const viewH = el.canvasWrapper.clientHeight;
+            const targetCamX = Math.max(0, Math.min(WORLD_WIDTH - viewW, lp.x - viewW / 2));
+            const targetCamY = Math.max(0, Math.min(WORLD_HEIGHT - viewH, lp.y - viewH / 2));
+            state.camera.x += (targetCamX - state.camera.x) * Math.min(1, dt * 10);
+            state.camera.y += (targetCamY - state.camera.y) * Math.min(1, dt * 10);
+        }
+
+        function drawPlayerAvatar(player, isLocal, now) {
+            const { x, y, color, nickname } = player;
+
+            // Outer glow ring
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(x, y, PLAYER_RADIUS + 6, 0, Math.PI * 2);
+            ctx.fillStyle = color + '26';
+            ctx.fill();
+
+            // Main cyber body
+            ctx.beginPath();
+            ctx.arc(x, y, PLAYER_RADIUS, 0, Math.PI * 2);
+            ctx.fillStyle = '#0f172a';
+            ctx.fill();
+            ctx.lineWidth = isLocal ? 4 : 3;
+            ctx.strokeStyle = color;
+            ctx.stroke();
+
+            // Inner core
+            ctx.beginPath();
+            ctx.arc(x, y, PLAYER_RADIUS * 0.48, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+
+            // Nickname Tag
+            ctx.font = '700 12px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            const tagY = y + PLAYER_RADIUS + 18;
+            ctx.fillStyle = 'rgba(7, 9, 14, 0.78)';
+            const textW = ctx.measureText(nickname).width + 12;
+            ctx.beginPath();
+            ctx.roundRect(x - textW / 2, tagY - 11, textW, 16, 6);
+            ctx.fill();
+
+            ctx.fillStyle = isLocal ? '#ffffff' : '#cbd5e1';
+            ctx.fillText(nickname, x, tagY);
+
+            // Overhead Speech Bubble if active
+            if (player.chatBubble && now < player.chatBubbleExpires) {
+                const msg = player.chatBubble;
+                ctx.font = '600 12px Inter, sans-serif';
+                const bubbleW = Math.min(220, ctx.measureText(msg).width + 20);
+                const bubbleH = 28;
+                const bx = x - bubbleW / 2;
+                const by = y - PLAYER_RADIUS - 42;
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(bx, by, bubbleW, bubbleH, 10);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillText(msg.length > 28 ? msg.slice(0, 27) + '…' : msg, x, by + 18);
+            }
+            ctx.restore();
+        }
+
+        function renderArena(now) {
+            const viewW = el.canvasWrapper.clientWidth;
+            const viewH = el.canvasWrapper.clientHeight;
+            ctx.clearRect(0, 0, viewW, viewH);
+
+            if (!state.inRoom) return;
+
+            ctx.save();
+            ctx.translate(-state.camera.x, -state.camera.y);
+
+            // 1. Cyber Floor Grid
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
+            ctx.lineWidth = 1;
+            const gridSize = 64;
+            for (let gx = 0; gx <= WORLD_WIDTH; gx += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(gx, 0);
+                ctx.lineTo(gx, WORLD_HEIGHT);
+                ctx.stroke();
+            }
+            for (let gy = 0; gy <= WORLD_HEIGHT; gy += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, gy);
+                ctx.lineTo(WORLD_WIDTH, gy);
+                ctx.stroke();
+            }
+
+            // 2. Central Hangout Plaza Ring
+            ctx.beginPath();
+            ctx.arc(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 140, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(0, 240, 255, 0.18)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 8]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.font = '700 11px JetBrains Mono, monospace';
+            ctx.fillStyle = 'rgba(0, 240, 255, 0.28)';
+            ctx.textAlign = 'center';
+            ctx.fillText('CENTRAL HANGOUT PLAZA', WORLD_WIDTH / 2, WORLD_HEIGHT / 2 + 4);
+
+            // 3. Arena Perimeter Wall
+            ctx.strokeStyle = '#00f0ff';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(8, 8, WORLD_WIDTH - 16, WORLD_HEIGHT - 16);
+
+            // 4. Tap-to-move Destination Indicator
+            if (state.localPlayer.targetX !== null) {
+                ctx.beginPath();
+                ctx.arc(state.localPlayer.targetX, state.localPlayer.targetY, 10 + Math.sin(now * 0.01) * 3, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(0, 240, 255, 0.6)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // 5. Collectible Energy Orbs
+            for (const orb of state.orbs) {
+                const r = 7 + Math.sin(orb.pulse) * 2;
+                ctx.beginPath();
+                ctx.arc(orb.x, orb.y, r + 5, 0, Math.PI * 2);
+                ctx.fillStyle = orb.color + '33';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(orb.x, orb.y, r, 0, Math.PI * 2);
+                ctx.fillStyle = orb.color;
+                ctx.fill();
+            }
+
+            // 6. Arena Obstacles / Cover Blocks
+            for (const obs of state.obstacles) {
+                ctx.fillStyle = '#131b2e';
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 12);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // 7. Particles
+            for (const pt of state.particles) {
+                ctx.globalAlpha = Math.max(0, pt.life * 2);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+
+            // 8. Remote Players & Local Player
+            state.remotePlayers.forEach(rp => drawPlayerAvatar(rp, false, now));
+            drawPlayerAvatar(state.localPlayer, true, now);
+
+            ctx.restore();
+        }
+
+        function gameLoop(now) {
+            const dt = Math.min(0.05, (now - state.lastFrameTime) / 1000);
+            state.lastFrameTime = now;
+            updateSimulation(dt, now);
+            renderArena(now);
+            requestAnimationFrame(gameLoop);
+        }
+
+        // =========================================================================
+        // 9. EVENT LISTENERS & UI WIRING
+        // =========================================================================
+        window.addEventListener('resize', resizeCanvas);
+
+        // Color Presets
+        document.querySelectorAll('.color-preset').forEach(btn => {
+            btn.addEventListener('click', () => {
+                el.inputColor.value = btn.dataset.preset;
+                state.color = btn.dataset.preset;
+            });
+        });
+
+        // Lobby Buttons
+        el.btnConnectPhoton.addEventListener('click', connectToPhotonServices);
+        el.btnOfflineDemo.addEventListener('click', () => startOfflineSandbox('Cyber Sandbox (Local)'));
+        el.btnCreateRoom.addEventListener('click', createAndJoinPhotonRoom);
+        el.btnDirectJoin.addEventListener('click', () => joinPhotonRoom(el.inputDirectRoom.value.trim()));
+
+        // Help Modal
+        document.getElementById('btn-help-modal').addEventListener('click', () => {
+            document.getElementById('help-modal').classList.remove('hidden');
+            document.getElementById('help-modal').classList.add('flex');
+        });
+        ['btn-close-help', 'btn-got-it'].forEach(id => {
+            document.getElementById(id).addEventListener('click', () => {
+                document.getElementById('help-modal').classList.add('hidden');
+                document.getElementById('help-modal').classList.remove('flex');
+            });
+        });
+
+        // Room Inspector Modal (Shows embedded Realtime & Chat IDs inside room)
+        document.getElementById('btn-room-info').addEventListener('click', () => {
+            document.getElementById('insp-room-meta').textContent = `${state.roomName} (${state.region.toUpperCase()})`;
+            document.getElementById('insp-rt-id').textContent = state.rtAppId || 'Offline Sandbox';
+            document.getElementById('insp-chat-id').textContent = state.chatAppId || 'Photon Realtime Event Relay';
+            const modal = document.getElementById('room-inspector-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        });
+        ['btn-close-inspector', 'btn-done-inspector'].forEach(id => {
+            document.getElementById(id).addEventListener('click', () => {
+                const modal = document.getElementById('room-inspector-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            });
+        });
+
+        // Copy Room Name
+        document.getElementById('btn-copy-room').addEventListener('click', () => {
+            const temp = document.createElement('input');
+            temp.value = state.roomName;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            temp.remove();
+            showToast(`Copied room name "${state.roomName}" to clipboard!`, 'success');
+        });
+
+        // Leave Room
+        document.getElementById('btn-leave-room').addEventListener('click', leaveArenaRoom);
+
+        // Mobile Chat Drawer Toggle
+        document.getElementById('btn-toggle-chat-mobile').addEventListener('click', () => {
+            el.chatSidebar.classList.toggle('translate-x-full');
+            el.chatUnreadDot.classList.add('hidden');
+        });
+        document.getElementById('btn-close-chat-mobile').addEventListener('click', () => {
+            el.chatSidebar.classList.add('translate-x-full');
+        });
+
+        // Chat Tabs
+        el.tabRoomChat.addEventListener('click', () => {
+            state.activeChannel = 'room';
+            el.tabRoomChat.className = 'px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-xs font-bold flex items-center gap-1.5';
+            el.tabGlobalChat.className = 'px-3 py-1.5 rounded-lg bg-slate-800/70 text-slate-400 hover:text-white text-xs font-semibold flex items-center gap-1.5';
+            el.chatInput.placeholder = 'Send message to room...';
+            renderChatMessages();
+        });
+        el.tabGlobalChat.addEventListener('click', () => {
+            state.activeChannel = 'global';
+            el.tabGlobalChat.className = 'px-3 py-1.5 rounded-lg bg-purple-500/20 text-purple-300 border border-purple-500/40 text-xs font-bold flex items-center gap-1.5';
+            el.tabRoomChat.className = 'px-3 py-1.5 rounded-lg bg-slate-800/70 text-slate-400 hover:text-white text-xs font-semibold flex items-center gap-1.5';
+            el.chatInput.placeholder = 'Send message to Global Lobby...';
+            renderChatMessages();
+        });
+
+        // Chat Submission & Quick Emotes
+        el.chatForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            sendChatMessage(el.chatInput.value);
+            el.chatInput.value = '';
+            el.chatInput.blur();
+        });
+
+        document.querySelectorAll('.emote-btn').forEach(btn => {
+            btn.addEventListener('click', () => sendChatMessage(btn.dataset.emote));
+        });
+
+        // Keyboard Movement & Quick Enter-to-Chat
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement === el.chatInput) {
+                if (e.key === 'Escape') el.chatInput.blur();
+                return;
+            }
+            if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+
+            if (e.key === 'Enter' && state.inRoom) {
+                e.preventDefault();
+                el.chatSidebar.classList.remove('translate-x-full');
+                el.chatInput.focus();
+                return;
+            }
+            state.keys[e.code] = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            state.keys[e.code] = false;
+        });
+
+        // Click / Tap on Canvas to Move
+        el.canvas.addEventListener('pointerdown', (e) => {
+            if (!state.inRoom) return;
+            const rect = el.canvas.getBoundingClientRect();
+            const clickX = e.clientX - rect.left + state.camera.x;
+            const clickY = e.clientY - rect.top + state.camera.y;
+            state.localPlayer.targetX = Math.max(30, Math.min(WORLD_WIDTH - 30, clickX));
+            state.localPlayer.targetY = Math.max(30, Math.min(WORLD_HEIGHT - 30, clickY));
+        });
+
+        // Boot Initialization
+        window.onload = () => {
+            loadSavedCredentials();
+            resizeCanvas();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
